@@ -1,23 +1,77 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import '../../stylo_css/stylo.css';
 import { api } from '../../services/api';
 import { cadastrarTreino, carregarTreinos, type TreinoItem } from '../../services/treinos.service';
 import { obterUsuarioLogado } from '../../services/usuarios.service';
 
 interface EsporteItem {
-    id: number;
+    id: number | string;
     nome: string;
     slug: string;
     imagem?: string | null;
 }
 
+const IMAGEM_PADRAO_TREINO =
+    'https://images.tcdn.com.br/img/img_prod/645555/noticia_14467158306875aace9bfd1.jpg';
+
+const ESPORTES_PADRAO: EsporteItem[] = [
+    {
+        id: 'padrao-futebol',
+        nome: 'Futebol',
+        slug: 'futebol',
+        imagem: 'https://img.magnific.com/fotos-gratis/vista-lateral-amigos-jogando-futebol_23-2150338688.jpg?semt=ais_hybrid&w=740&q=80',
+    },
+    {
+        id: 'padrao-corrida',
+        nome: 'Caminhada/corrida',
+        slug: 'corrida',
+        imagem: 'https://forbes.com.br/wp-content/uploads/2025/09/saude-corrida-caminhada-parque.jpg',
+    },
+    {
+        id: 'padrao-volei',
+        nome: 'Vôlei',
+        slug: 'volei',
+        imagem: 'https://img.magnific.com/fotos-premium/grupo-de-amigos-diversos-jogando-volei-em-um-parque-ensolarado-com-grama-verde-durante-o-fim-de-semana-do-dia-do-trabalho_217690-2248.jpg?semt=ais_hybrid&w=740&q=80',
+    },
+    {
+        id: 'padrao-academia',
+        nome: 'Treino academia',
+        slug: 'academia',
+        imagem: 'https://billboard-com-br.s3.amazonaws.com/wp-content/uploads/2025/03/24100602/V-do-BTS-em-publicacao-nas-redes-sociais-Reproducao_Instagram.jpg',
+    },
+    {
+        id: 'padrao-basquete',
+        nome: 'Basquete',
+        slug: 'basquete',
+        imagem: 'https://i.pinimg.com/736x/37/1e/36/371e36793a7a555c9a84c8c5c283cee5.jpg',
+    },
+    {
+        id: 'padrao-seu-treino',
+        nome: 'Seu treino',
+        slug: 'seu treino',
+        imagem: 'https://asesorias.com/empresas/wp-content/uploads/2020/02/Software-gimnasio.jpg',
+    },
+];
+
+function gerarSlug(nome: string) {
+    return nome
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s-]/g, '')
+        .trim()
+        .replace(/\s+/g, '-');
+}
+
 function Treino() {
-    const [esportes, setEsportes] = useState<EsporteItem[]>([]);
+    const navigate = useNavigate();
+
+    const [esportes, setEsportes] = useState<EsporteItem[]>(ESPORTES_PADRAO);
     const [treinos, setTreinos] = useState<TreinoItem[]>([]);
     const [carregando, setCarregando] = useState(false);
 
-    const [cardRegistroAberto, setCardRegistroAberto] = useState<number | null>(null);
+    const [cardRegistroAberto, setCardRegistroAberto] = useState<number | string | null>(null);
     const [textoTreino, setTextoTreino] = useState('');
 
     const [tituloDireto, setTituloDireto] = useState('');
@@ -33,6 +87,17 @@ function Treino() {
 
     const usuarioLogado = obterUsuarioLogado();
 
+    const salvarHistoricoLocal = (esporteNome: string, descricao: string) => {
+        const novoTreinoLocal = {
+            id: Date.now(),
+            esporte: esporteNome,
+            descricao,
+            data: new Date().toLocaleDateString('pt-BR'),
+        };
+        const treinosSalvos = JSON.parse(localStorage.getItem('historicoTreinos') || '[]');
+        localStorage.setItem('historicoTreinos', JSON.stringify([novoTreinoLocal, ...treinosSalvos]));
+    };
+
     const carregarDados = async () => {
         setErro('');
         setCarregando(true);
@@ -41,10 +106,21 @@ function Treino() {
                 api.CarregarEsportes(),
                 carregarTreinos(usuarioLogado?.id),
             ]);
-            setEsportes(Array.isArray(listaEsportes) ? listaEsportes : []);
+
+            if (Array.isArray(listaEsportes) && listaEsportes.length > 0) {
+                const normalizados: EsporteItem[] = listaEsportes.map((item: any) => ({
+                    ...item,
+                    slug: item.slug || gerarSlug(item.nome || 'treino'),
+                }));
+                setEsportes(normalizados);
+            } else {
+                setEsportes(ESPORTES_PADRAO);
+            }
+
             setTreinos(Array.isArray(listaTreinos) ? listaTreinos : []);
         } catch (err) {
             setErro(err instanceof Error ? err.message : 'Erro ao carregar dados do banco de dados.');
+            setEsportes(ESPORTES_PADRAO);
         } finally {
             setCarregando(false);
         }
@@ -54,7 +130,11 @@ function Treino() {
         carregarDados();
     }, []);
 
-    const handleAbrirRegistro = (e: React.MouseEvent, id: number) => {
+    const irParaTelaEsporte = (slug: string) => {
+        navigate(`/treino/${slug}`);
+    };
+
+    const handleAbrirRegistro = (e: React.MouseEvent, id: number | string) => {
         e.stopPropagation();
         setErro('');
         setSucesso('');
@@ -82,14 +162,16 @@ function Treino() {
             return;
         }
 
+        const descricaoLimpa = textoTreino.trim();
         setSalvando(true);
         try {
             const criado = await cadastrarTreino({
                 titulo: esporteNome,
-                descricao: textoTreino.trim(),
+                descricao: descricaoLimpa,
                 usuarioId: usuario.id,
             });
 
+            salvarHistoricoLocal(esporteNome, descricaoLimpa);
             setTreinos((prev) => [criado, ...prev]);
             setSucesso(`Treino de ${esporteNome} registrado com sucesso!`);
             setTextoTreino('');
@@ -117,7 +199,11 @@ function Treino() {
                 nome: novoEsporteNome.trim(),
                 imagem: novoEsporteImagem.trim() || undefined,
             });
-            setEsportes((prev) => [...prev, criado].sort((a, b) => a.nome.localeCompare(b.nome)));
+            const esporteComSlug: EsporteItem = {
+                ...criado,
+                slug: criado.slug || gerarSlug(criado.nome),
+            };
+            setEsportes((prev) => [...prev, esporteComSlug].sort((a, b) => a.nome.localeCompare(b.nome)));
             setNovoEsporteNome('');
             setNovoEsporteImagem('');
             setMostrarFormEsporte(false);
@@ -145,13 +231,18 @@ function Treino() {
             return;
         }
 
+        const tituloLimpo = tituloDireto.trim();
+        const descricaoLimpa = descricaoDireta.trim();
+
         setSalvando(true);
         try {
             const criado = await cadastrarTreino({
-                titulo: tituloDireto.trim(),
-                descricao: descricaoDireta.trim(),
+                titulo: tituloLimpo,
+                descricao: descricaoLimpa,
                 usuarioId: usuario.id,
             });
+
+            salvarHistoricoLocal(tituloLimpo, descricaoLimpa);
             setTreinos((prev) => [criado, ...prev]);
             setTituloDireto('');
             setDescricaoDireta('');
@@ -165,7 +256,10 @@ function Treino() {
 
     return (
         <div className="treino-master">
-            <div className="treino-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+            <div
+                className="treino-header"
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}
+            >
                 <h1>Meus Treinos</h1>
                 <button
                     type="button"
@@ -266,16 +360,19 @@ function Treino() {
                     {esportes.length > 0 && (
                         <div className="treino-grid">
                             {esportes.map((esporte) => (
-                                <div className="treino-card" key={esporte.id}>
-                                    {esporte.imagem && (
-                                        <div className="treino-imagem-container">
-                                            <img
-                                                src={esporte.imagem}
-                                                alt={`Imagem do ${esporte.nome}`}
-                                                className="treino-imagem"
-                                            />
-                                        </div>
-                                    )}
+                                <div
+                                    className="treino-card"
+                                    key={esporte.id}
+                                    onClick={() => irParaTelaEsporte(esporte.slug)}
+                                    style={{ cursor: 'pointer' }}
+                                >
+                                    <div className="treino-imagem-container">
+                                        <img
+                                            src={esporte.imagem || IMAGEM_PADRAO_TREINO}
+                                            alt={`Imagem do ${esporte.nome}`}
+                                            className="treino-imagem"
+                                        />
+                                    </div>
 
                                     <div className="treino-card-body">
                                         <h2>{esporte.nome}</h2>
