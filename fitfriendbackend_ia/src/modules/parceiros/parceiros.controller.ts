@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Param,
-  Post,
-  Query,
-} from '@nestjs/common';
+import {Body,Controller,Delete,Get,HttpCode,HttpStatus,Param,Post,Query,} from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ParceirosService } from './parceiros.service.js';
 import { Parceiro } from './parceiro.entity.js';
