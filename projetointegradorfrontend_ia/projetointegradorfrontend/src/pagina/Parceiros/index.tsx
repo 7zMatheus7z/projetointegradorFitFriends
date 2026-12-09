@@ -3,12 +3,26 @@ import '../../stylo_css/stylo.css';
 import { api } from '../../services/api';
 
 interface ParceiroItem {
-    id: string;
+    id: string | number;
     nome: string;
     esporte: string;
     cidade?: string | null;
     descricao?: string | null;
+    imagem?: string | null;
 }
+
+const CATEGORIAS_PADRAO = [
+    'Beach Tennis',
+    'Corrida',
+    'Futebol',
+    'Futevôlei',
+    'Natação',
+    'Tênis',
+    'Basquete',
+    'Frescobol',
+    'Treino funcional',
+    'Ioga',
+];
 
 function Parceiros() {
     const [parceiros, setParceiros] = useState<ParceiroItem[]>([]);
@@ -21,6 +35,7 @@ function Parceiros() {
     const [novoNome, setNovoNome] = useState('');
     const [novoEsporte, setNovoEsporte] = useState('');
     const [novaCidade, setNovaCidade] = useState('');
+    const [novaImagem, setNovaImagem] = useState('');
     const [salvando, setSalvando] = useState(false);
 
     const carregarDados = async () => {
@@ -55,11 +70,13 @@ function Parceiros() {
                 nome: novoNome.trim(),
                 esporte: novoEsporte.trim(),
                 cidade: novaCidade.trim() || undefined,
+                imagem: novaImagem.trim() || undefined,
             });
             setParceiros((prev) => [criado, ...prev]);
             setNovoNome('');
             setNovoEsporte('');
             setNovaCidade('');
+            setNovaImagem('');
             setMostrarFormulario(false);
         } catch (err) {
             setErro(err instanceof Error ? err.message : 'Erro ao cadastrar parceiro.');
@@ -68,7 +85,12 @@ function Parceiros() {
         }
     };
 
-    const categoriasDisponiveis = Array.from(new Set(parceiros.map((p) => p.esporte))).sort();
+    const categoriasDisponiveis = Array.from(
+        new Set([
+            ...CATEGORIAS_PADRAO,
+            ...parceiros.map((p) => p.esporte).filter(Boolean),
+        ])
+    ).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
     const parceirosFiltrados = parceiros.filter((parceiro) => {
         const matchCategoria =
@@ -145,41 +167,54 @@ function Parceiros() {
                         value={novaCidade}
                         onChange={(e) => setNovaCidade(e.target.value)}
                     />
+                    <input
+                        type="url"
+                        className="comentario-input"
+                        placeholder="URL da imagem (opcional)"
+                        value={novaImagem}
+                        onChange={(e) => setNovaImagem(e.target.value)}
+                    />
                     <button type="submit" className="btn-comentar-enviar" disabled={salvando}>
                         {salvando ? 'Salvando...' : 'Salvar Parceiro'}
                     </button>
                 </form>
             )}
 
-            {/* Filtros dinâmicos vindos do banco de dados */}
-            {categoriasDisponiveis.length > 0 && (
-                <div className="filtros-scroll">
+            {/* Filtros de modalidades */}
+            <div className="filtros-scroll">
+                <button
+                    type="button"
+                    className={`btn-filtro ${categoriaSelecionada === '' ? 'ativo' : ''}`}
+                    onClick={() => setCategoriaSelecionada('')}
+                >
+                    Todos
+                </button>
+                {categoriasDisponiveis.map((categoria) => (
                     <button
                         type="button"
-                        className="btn-filtro"
-                        onClick={() => setCategoriaSelecionada('')}
+                        key={categoria}
+                        className={`btn-filtro ${
+                            categoriaSelecionada.toLowerCase() === categoria.toLowerCase()
+                                ? 'ativo'
+                                : ''
+                        }`}
+                        onClick={() =>
+                            setCategoriaSelecionada((prev) =>
+                                prev.toLowerCase() === categoria.toLowerCase() ? '' : categoria
+                            )
+                        }
                     >
-                        Todos
+                        {categoria}
                     </button>
-                    {categoriasDisponiveis.map((categoria) => (
-                        <button
-                            type="button"
-                            key={categoria}
-                            className="btn-filtro"
-                            onClick={() => setCategoriaSelecionada(categoria)}
-                        >
-                            {categoria}
-                        </button>
-                    ))}
-                </div>
-            )}
+                ))}
+            </div>
 
             {/* Grelha de Cartões vindos do MySQL */}
             <div className="grid-parceiros">
                 {carregando ? (
                     <p>Carregando parceiros...</p>
                 ) : parceirosFiltrados.length === 0 ? (
-                    <p>Nenhum parceiro cadastrado no banco de dados ainda.</p>
+                    <p>Nenhum parceiro encontrado com os filtros atuais.</p>
                 ) : (
                     parceirosFiltrados.map((parceiro) => (
                         <div className="cartao-parceiro" key={parceiro.id}>
@@ -190,7 +225,18 @@ function Parceiros() {
                                     {parceiro.cidade ? ` • ${parceiro.cidade}` : ''}
                                 </p>
                             </div>
-                            <div className="parceiro-avatar"></div>
+                            <div className="parceiro-avatar">
+                                {parceiro.imagem && (
+                                    <img
+                                        src={parceiro.imagem}
+                                        alt={parceiro.nome}
+                                        className="parceiro-avatar-img"
+                                        onError={(e) => {
+                                            e.currentTarget.style.display = 'none';
+                                        }}
+                                    />
+                                )}
+                            </div>
                         </div>
                     ))
                 )}
