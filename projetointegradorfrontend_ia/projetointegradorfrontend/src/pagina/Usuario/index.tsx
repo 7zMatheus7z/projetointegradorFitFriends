@@ -2,8 +2,22 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import '../../stylo_css/stylo.css';
 import { api } from '../../services/api';
-import { atualizarTreino, carregarTreinos, removerTreino, type TreinoItem } from '../../services/treinos.service';
+import {
+    atualizarTreino,
+    carregarTreinos,
+    removerTreino,
+    type TreinoItem,
+} from '../../services/treinos.service';
 import { obterUsuarioLogado, type UsuarioLogado } from '../../services/usuarios.service';
+
+const OPCOES_AVATAR = [
+    'https://api.dicebear.com/9.x/avataaars/svg?seed=Felix',
+    'https://api.dicebear.com/9.x/avataaars/svg?seed=Aneka',
+    'https://api.dicebear.com/9.x/avataaars/svg?seed=Zoe',
+    'https://api.dicebear.com/9.x/avataaars/svg?seed=Leo',
+    'https://api.dicebear.com/9.x/avataaars/svg?seed=Maya',
+    'https://api.dicebear.com/9.x/avataaars/svg?seed=Lucas',
+];
 
 function Usuario() {
     const [usuario, setUsuario] = useState<UsuarioLogado | null>(() => obterUsuarioLogado());
@@ -11,8 +25,16 @@ function Usuario() {
     const [erro, setErro] = useState('');
     const [carregando, setCarregando] = useState(false);
 
+    // Estados para controle da edição de treinos
     const [idEmEdicao, setIdEmEdicao] = useState<string | null>(null);
     const [textoEdicao, setTextoEdicao] = useState<string>('');
+
+    // Estados para o Avatar e Modal de Edição de Perfil
+    const [avatarAtual, setAvatarAtual] = useState<string>(() => {
+        return localStorage.getItem('avatarUsuario') || OPCOES_AVATAR[0];
+    });
+    const [avatarSelecionado, setAvatarSelecionado] = useState<string>(OPCOES_AVATAR[0]);
+    const [editandoPerfil, setEditandoPerfil] = useState(false);
 
     useEffect(() => {
         carregarDadosUsuario();
@@ -79,10 +101,26 @@ function Usuario() {
         setTextoEdicao('');
     };
 
+    function handleAbrirEdicaoPerfil() {
+        setAvatarSelecionado(avatarAtual);
+        setEditandoPerfil(true);
+    }
+
+    function handleSalvarAvatar() {
+        setAvatarAtual(avatarSelecionado);
+        localStorage.setItem('avatarUsuario', avatarSelecionado);
+        setEditandoPerfil(false);
+    }
+
     return (
         <div className="usuario-container">
+            {/* Coluna da Esquerda - Perfil */}
             <aside className="usuario-sidebar">
-                <div className="usuario-avatar"></div>
+                <img
+                    src={avatarAtual}
+                    alt={usuario ? `Foto de perfil de ${usuario.nome}` : 'Foto de perfil'}
+                    className="usuario-avatar"
+                />
                 {usuario ? (
                     <>
                         <h2 className="usuario-nome">{usuario.nome}</h2>
@@ -90,21 +128,62 @@ function Usuario() {
                             {usuario.cidade ? `${usuario.cidade} • ` : ''}
                             {usuario.email}
                         </p>
-                        <button type="button" className="btn-editar" onClick={carregarDadosUsuario}>
-                            Atualizar Perfil
-                        </button>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                            <button type="button" className="btn-editar" onClick={handleAbrirEdicaoPerfil}>
+                                Editar Avatar
+                            </button>
+                            <button type="button" className="btn-editar" onClick={carregarDadosUsuario}>
+                                Atualizar Perfil
+                            </button>
+                        </div>
                     </>
                 ) : (
                     <>
                         <h2 className="usuario-nome">Visitante</h2>
                         <p className="usuario-info">Faça login para visualizar seu perfil e atividades.</p>
-                        <Link to="/login" className="btn-editar" style={{ textAlign: 'center', display: 'inline-block' }}>
+                        <Link
+                            to="/login"
+                            className="btn-editar"
+                            style={{ textAlign: 'center', display: 'inline-block' }}
+                        >
                             Fazer Login
                         </Link>
                     </>
                 )}
+
+                {editandoPerfil && (
+                    <div className="modal-editar-avatar">
+                        <h3>Escolha seu avatar</h3>
+
+                        <div className="grade-avatares">
+                            {OPCOES_AVATAR.map((url, index) => (
+                                <img
+                                    key={url}
+                                    src={url}
+                                    alt={`Opção de avatar ${index + 1}`}
+                                    onClick={() => setAvatarSelecionado(url)}
+                                    className={
+                                        avatarSelecionado === url
+                                            ? 'avatar-opcao selecionado'
+                                            : 'avatar-opcao'
+                                    }
+                                />
+                            ))}
+                        </div>
+
+                        <div className="modal-acoes">
+                            <button type="button" onClick={() => setEditandoPerfil(false)}>
+                                Cancelar
+                            </button>
+                            <button type="button" onClick={handleSalvarAvatar} className="btn-salvar">
+                                Salvar
+                            </button>
+                        </div>
+                    </div>
+                )}
             </aside>
 
+            {/* Coluna da Direita - Atividades */}
             <main className="usuario-conteudo">
                 <h2 className="conteudo-titulo">Resumo de Atividades</h2>
 
